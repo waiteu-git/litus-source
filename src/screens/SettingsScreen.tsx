@@ -44,6 +44,10 @@ import { CHANGELOG, formatChangelogHeading, getRecentChangelog } from '../change
 import ChangelogModal from '../ui/ChangelogModal'
 import FeedbackSheet from '../report/FeedbackSheet'
 import { showStoreReviewLink, storeReviewUrl } from '../review/storeReviewLink'
+import { REVIEW_FORCE } from '../review/reviewForce'
+import { formatReviewPromptLine } from '../review/reviewVeto'
+import { loadLastReviewVeto } from '../storage/reviewVetoStore'
+import { peekLastRequestAt } from '../storage/reviewStateStore'
 
 type Course = { courseCode: string; name: string }
 
@@ -89,6 +93,8 @@ export default function SettingsScreen() {
   // 出席送信の記録（真因未特定の間欠バグの証拠。開いた時だけ読み込む）。
   const [diags, setDiags] = useState<SubmitDiag[]>([])
   const [showDiags, setShowDiags] = useState(false)
+  // 評価のお願いを出さなかった最後の理由（端末内だけ・外へ送らない）。開いた時に1回読む。
+  const [reviewLine, setReviewLine] = useState<string | null>(null)
   // 不具合報告の下書き（副導線。主導線は出席送信が失敗した時のエラー表示から直接）。
   const [reportOpen, setReportOpen] = useState(false)
   const recentChangelog = getRecentChangelog(CHANGELOG, 3)
@@ -110,6 +116,19 @@ export default function SettingsScreen() {
       setLetusNewsNotify(await loadLetusNewsNotifySettings())
     })()
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      // 評価の入口（useStoreReviewPrompt）が動かない版・状態は、記録より先にその理由を出す。
+      const disabled = demo ? 'demo' : RELEASE_STAGE !== 'production' && !REVIEW_FORCE ? 'not_production' : null
+      const [lastVeto, lastRequestAt] = await Promise.all([loadLastReviewVeto(), peekLastRequestAt(Date.now())])
+      if (alive) setReviewLine(formatReviewPromptLine({ disabled, lastVeto, lastRequestAt }))
+    })().catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [demo])
 
   async function toggle(courseCode: string, enabled: boolean) {
     const next = { ...settings, [courseCode]: enabled }
@@ -481,6 +500,12 @@ export default function SettingsScreen() {
               </View>
               <Text style={[styles.rowAction, { color: ui.labelColor }]}>{showDiags ? '閉じる' : '表示'}</Text>
             </Pressable>
+            {/* 評価のお願いを出さなかった理由（10/15 裁定）。端末内の表示だけで、フィードバック・不具合報告には入れない。 */}
+            {reviewLine ? (
+              <View style={[styles.rowBetween, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: ui.dividerColor }]}>
+                <Text style={[styles.note, { color: ui.labelColor, marginLeft: 0, flex: 1 }]}>{reviewLine}</Text>
+              </View>
+            ) : null}
           </View>
           {showDiags ? (
             <View style={[ui.card, { marginTop: 8 }]}>

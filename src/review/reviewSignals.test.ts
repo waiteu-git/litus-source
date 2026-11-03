@@ -5,6 +5,7 @@ import {
   failureAtFromHealth,
   failureAtFromSubmitDiags,
   hadValueToday,
+  isInputMistake,
   latestFailureAt,
   nearClassPeriod,
   reviewKillStatus,
@@ -31,10 +32,39 @@ describe('failureAtFromSubmitDiags（出席・リアペ送信の失敗）', () =
     expect(failureAtFromSubmitDiags([{ at: '2026-09-20T03:00:00.000Z', ok: true }])).toBeNull()
   })
 
-  it('入力コードの誤り（ok:false・wrong:true）も失敗に数える＝待つ側へ倒す', () => {
-    expect(failureAtFromSubmitDiags([{ at: '2026-09-20T03:00:00.000Z', ok: false }])).toBe(
+  it('入力コードの誤り（ok:false・wrong:true）は失敗に数えない（10/15 裁定）', () => {
+    expect(failureAtFromSubmitDiags([{ at: '2026-09-20T03:00:00.000Z', ok: false, wrong: true }])).toBeNull()
+  })
+
+  it('打ち間違いの後の古い仕組みの失敗は数える（打ち間違いだけを飛ばす）', () => {
+    expect(
+      failureAtFromSubmitDiags([
+        { at: '2026-09-20T03:00:00.000Z', ok: false, wrong: true },
+        { at: '2026-09-12T03:00:00.000Z', ok: false, wrong: false, err: true },
+      ]),
+    ).toBe(Date.parse('2026-09-12T03:00:00.000Z'))
+  })
+
+  it.each([
+    ['err', { err: true }],
+    ['通信の失敗（ajaxError）', { ajaxError: 'timeout' }],
+    ['サーバ例外（ajaxServerError）', { ajaxServerError: 'ViewExpiredException' }],
+  ])('wrong:true でも仕組みの失敗の信号（%s）が並べば失敗に数える', (_label, extra) => {
+    expect(failureAtFromSubmitDiags([{ at: '2026-09-20T03:00:00.000Z', ok: false, wrong: true, ...extra }])).toBe(
       Date.parse('2026-09-20T03:00:00.000Z'),
     )
+  })
+
+  it('wrong が無い旧記録・wrong:false（ボタン未検出・未確定・リアペの失敗）は失敗に数える', () => {
+    const at = '2026-09-20T03:00:00.000Z'
+    expect(failureAtFromSubmitDiags([{ at, ok: false }])).toBe(Date.parse(at))
+    expect(failureAtFromSubmitDiags([{ at, ok: false, wrong: false }])).toBe(Date.parse(at))
+  })
+
+  it('isInputMistake: wrong:true だけの記録が打ち間違い', () => {
+    expect(isInputMistake({ at: 'x', ok: false, wrong: true })).toBe(true)
+    expect(isInputMistake({ at: 'x', ok: false, wrong: true, err: true })).toBe(false)
+    expect(isInputMistake({ at: 'x', ok: false })).toBe(false)
   })
 
   it('成功と失敗が混ざっていても、失敗のうち最新を返す', () => {

@@ -12,6 +12,7 @@
  * - この起動（プロセス）では、依頼を試みたら1回きり。出た・出ない・失敗のいずれでも再試行しない
  *   （直前の確認で中止した時だけ、何も起きていないので次の機会に回す）。
  * - ボタン等の操作からは呼ばない・質問や独自ダイアログを出さない（Apple・Google の禁止事項）。
+ * - 否決した時は、最後の理由と時刻だけを端末内に残す（設定の1行用。判定には使わない・外へ送らない）。
  * - foregroundPulse は使わない・動かさない（初回の起動では発火しない・同期の段階発火の表を共有するため）。
  */
 import { useEffect, useRef, useState } from 'react'
@@ -31,10 +32,11 @@ import { RELEASE_STAGE } from '../releaseStage'
 import { loadCollectionHealth } from '../storage/collectionHealthStore'
 import { mutateReviewState, type LoadedReviewState } from '../storage/reviewStateStore'
 import { loadSubmitDiags } from '../storage/submitDiagStore'
+import { saveLastReviewVeto } from '../storage/reviewVetoStore'
 import { useSync } from '../sync/SyncProvider'
 import { requestStoreReview } from './requestStoreReview'
 import { REVIEW_FORCE } from './reviewForce'
-import { SETTLE_MS, decideReview, type ReviewGateInput } from './reviewGate'
+import { SETTLE_MS, decideReview, type ReviewDecision, type ReviewGateInput } from './reviewGate'
 import { addValueDay, localDayKey, mergeFailure, recordRequest } from './reviewState'
 import {
   failureAtFromHealth,
@@ -48,6 +50,15 @@ import {
 
 /** setTimeout の誤差で10秒にわずかに届かず、ゲートが not_settled で黙って否決するのを避ける余白。 */
 const TIMER_MARGIN_MS = 250
+
+/**
+ * 否決の理由を端末内に残す（設定の1行用・10/15 裁定）。判定には使わない＝書けなくても何も変えない。
+ * 判定の結果をそのまま返すので、呼び出し側の分岐（順序・条件）は変わらない。
+ */
+function noteVeto(d: ReviewDecision, at: number): ReviewDecision {
+  if (!d.ok) saveLastReviewVeto(at, d.reason).catch(() => undefined)
+  return d
+}
 
 /** この起動（プロセス）で依頼を試みたか。モジュールスコープ＝画面の作り直しでは戻らない。 */
 let attemptedThisSession = false
@@ -177,7 +188,8 @@ export function useStoreReviewPrompt(courseActive: ClassActivePredicate): void {
         if (cancelled) return
 
         // 保存の読み書きを待つ間に信号が変わりうるので、判定の直前に読み直す。
-        if (!decideReview(gateInput(Date.now(), loaded, attemptedThisSession)).ok) return
+        const n1 = Date.now()
+        if (!noteVeto(decideReview(gateInput(n1, loaded, attemptedThisSession)), n1).ok) return
 
         attemptedThisSession = true
         const outcome = await requestStoreReview(async () => {
@@ -185,7 +197,7 @@ export function useStoreReviewPrompt(courseActive: ClassActivePredicate): void {
           // OS の可否確認（isAvailableAsync）を待つ間にも信号が変わりうる＝記録の直前にもう一度通す。
           // この試み自体は既に数えてあるので、sessionRequested は偽で見る。
           const n2 = Date.now()
-          if (!decideReview(gateInput(n2, loaded, false)).ok) return false
+          if (!noteVeto(decideReview(gateInput(n2, loaded, false)), n2).ok) return false
           await mutateReviewState(n2, (st) => recordRequest(st, n2, APP_BUILD))
           return true
         })

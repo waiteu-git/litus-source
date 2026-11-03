@@ -5,6 +5,7 @@ import {
   MIN_DAYS_SINCE_FAILURE,
   MIN_DAYS_SINCE_FIRST_SEEN,
   MIN_VALUE_DAYS,
+  REVIEW_VETOES,
   SETTLE_MS,
   YEAR_DAYS,
   decideReview,
@@ -84,6 +85,10 @@ const VETOES: Array<[ReviewVeto, (i: ReviewGateInput) => ReviewGateInput]> = [
 describe('decideReview — 陽性対照と否決', () => {
   it('陽性対照: すべての条件を満たす入力は ok:true', () => {
     expect(decideReview(ELIGIBLE)).toEqual({ ok: true })
+  })
+
+  it('否決の一覧（REVIEW_VETOES）は、この表と同じ理由を同じ順で持つ（表示の表が全理由に対応する根拠）', () => {
+    expect(VETOES.map(([r]) => r)).toEqual([...REVIEW_VETOES])
   })
 
   it.each(VETOES)('%s: その条件だけで否決され、理由が返る', (reason, make) => {

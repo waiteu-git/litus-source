@@ -48,30 +48,34 @@ export type ReviewGateInput = {
   stateHealth: ReviewStateHealth
 }
 
-export type ReviewVeto =
-  | 'not_production'
-  | 'demo'
-  | 'status_unknown'
-  | 'stopped'
-  | 'notice'
-  | 'diagnostics'
-  | 'maintenance'
-  | 'offline'
-  | 'attendance'
-  | 'near_class'
-  | 'sync_busy'
-  | 'not_home'
-  | 'app_inactive'
-  | 'not_settled'
-  | 'session_requested'
-  | 'state_unreadable'
-  | 'build_unknown'
-  | 'too_new'
-  | 'recent_failure'
-  | 'few_value_days'
-  | 'same_build'
-  | 'recent_request'
-  | 'yearly_limit'
+/** 否決の理由の一覧（並びはゲートの評価順）。表示の表（reviewVeto.ts）がすべてに対応しているかをテストで見る。 */
+export const REVIEW_VETOES = [
+  'not_production',
+  'demo',
+  'status_unknown',
+  'stopped',
+  'notice',
+  'diagnostics',
+  'maintenance',
+  'offline',
+  'attendance',
+  'near_class',
+  'sync_busy',
+  'not_home',
+  'app_inactive',
+  'not_settled',
+  'session_requested',
+  'state_unreadable',
+  'build_unknown',
+  'too_new',
+  'recent_failure',
+  'few_value_days',
+  'same_build',
+  'recent_request',
+  'yearly_limit',
+] as const
+
+export type ReviewVeto = (typeof REVIEW_VETOES)[number]
 
 export type ReviewDecision = { ok: true } | { ok: false; reason: ReviewVeto }
 

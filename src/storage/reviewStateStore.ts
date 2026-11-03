@@ -58,3 +58,17 @@ export function mutateReviewState(
 export function loadReviewState(now: number): Promise<LoadedReviewState> {
   return mutateReviewState(now, (s) => s)
 }
+
+/**
+ * 表示用に読むだけ（設定画面の1行）。直さない・書かない・直列化の鎖にも載せない。
+ * 壊れた保存は「依頼の記録なし」として返す（直した形の requests=[今] は本物の依頼ではない）。
+ */
+export async function peekLastRequestAt(now: number): Promise<number | null> {
+  try {
+    const parsed = parseReviewState(await Storage.getItem(REVIEW_STATE_KEY), now)
+    if (parsed.health !== 'ok' || parsed.state.requests.length === 0) return null
+    return Math.max(...parsed.state.requests)
+  } catch {
+    return null
+  }
+}

@@ -16,14 +16,40 @@ import { localDayKey } from './reviewState'
  */
 const FAILURE_STATUSES: readonly CollectionHealth['status'][] = ['structure_drift', 'blocked']
 
+/** 送信の診断記録のうち、失敗の数え方に使う項目（SubmitDiag の部分集合）。 */
+export type SubmitDiagFailureView = {
+  at: string
+  ok: boolean
+  /** 入力コードの誤り（CLASS が「コードが違う」と返した）。リアペの記録は常に false。 */
+  wrong?: boolean
+  /** actuator 側の例外。 */
+  err?: boolean
+  /** 送信が CLASS に届かなかった（通信の失敗）。 */
+  ajaxError?: string
+  /** サーバ側の例外（200 + `<error>`。ViewExpired 等）。 */
+  ajaxServerError?: string
+}
+
 /**
- * 出席・リアペ送信の失敗（ok:false）のうち最新の時刻。入力コードの誤りも数える（待つ側へ倒す）。
+ * 利用者の入力の誤りだけで失敗した記録か（送信の仕組みは正常に動いた）。
+ * `wrong` は actuator が CLASS の「コードが違う」応答を見て立てる印（submitDiag.ts の表示では「コード誤り」）。
+ * 同じ記録に仕組みの失敗の信号（err・通信の失敗・サーバ例外）が並んでいれば、仕組みの失敗を採る（待つ側へ倒す）。
+ * `ajaxInvalid`（サーバ側の検証NG）はコードの誤りそのものでも立ちうるので、ここでは見ない。
+ */
+export function isInputMistake(d: SubmitDiagFailureView): boolean {
+  return d.wrong === true && !d.err && !d.ajaxError && !d.ajaxServerError
+}
+
+/**
+ * 出席・リアペ送信の失敗（ok:false）のうち最新の時刻。送信の仕組みの失敗（通信・画面構造の変化・
+ * ログイン切れ・確認できない等）だけを数え、出席コードの打ち間違い（isInputMistake）は数えない（10/15 裁定）。
  * 出席・リアペの成功は価値に数えないが、失敗は待つ理由に数える（非対称は意図どおり）。
  */
-export function failureAtFromSubmitDiags(diags: ReadonlyArray<{ at: string; ok: boolean }>): number | null {
+export function failureAtFromSubmitDiags(diags: ReadonlyArray<SubmitDiagFailureView>): number | null {
   let max: number | null = null
   for (const d of diags) {
     if (d.ok) continue
+    if (isInputMistake(d)) continue
     const t = Date.parse(d.at)
     if (!Number.isFinite(t)) continue
     if (max === null || t > max) max = t
