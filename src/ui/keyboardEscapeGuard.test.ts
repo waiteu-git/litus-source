@@ -66,7 +66,13 @@ function listTsx(dir: string): string[] {
  * 免除する場合は ALLOW に**「なぜ詰まないか」を必ず書く**（`nativeModuleGuard` の ALLOW と同じ規約。
  * 理由の書けない免除は、9月公開後に誰も検証できない永久の負債になる）。
  */
-const ALLOW: Record<string, string> = {}
+const ALLOW: Record<string, string> = {
+  // 入力欄だけの部品で、自分ではスクロールの器を持たない。置き場所は LetusAssignmentDetailScreen と
+  // ManualAssignmentScreen の ScrollView の中だけで、どちらも keyboardShouldPersistTaps と
+  // automaticallyAdjustKeyboardInsets を持つ（両画面はこのラチェット自体が検査している）。
+  'assignments/AssignmentMemoField.tsx':
+    '器は置き場所の画面（LetusAssignmentDetail / ManualAssignment）の ScrollView が持つ。両画面はこのラチェットの対象',
+}
 
 /**
  * ⚠走査は `src/` 全体。**`src/screens/` だけを見ていた頃、入力欄を持つ Modal

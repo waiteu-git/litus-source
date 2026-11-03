@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { useFocusEffect, useNavigation } from '@react-navigation/native'
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack'
 import { loadAssignments, mutateAssignments } from '../storage/assignmentsStore'
+import { loadAssignmentMemos } from '../storage/assignmentMemoStore'
 import type { Assignment } from '../storage/assignmentsSerialize'
 import { useAssignmentsVersion } from '../assignments/assignmentsVersion'
 import { isManualUrl } from '../assignments/manualAssignment'
@@ -59,6 +60,15 @@ function ChipDone({ rowUi }: { rowUi: RowUi }) {
   )
 }
 
+// 自分用メモがある行の印（本文は出さない）。色単独にせずアイコンの形で示し、読み上げにも名前を付ける。
+function MemoMark({ color }: { color: string }) {
+  return (
+    <View accessible accessibilityLabel="メモあり" style={styles.memoMark}>
+      <Ionicons name="document-text-outline" size={12} color={color} />
+    </View>
+  )
+}
+
 // 課題行の読み上げ操作「非表示にする」（E0 A6）。行（PressableRow）は1つの読み上げ要素になり、入れ子の
 // 非表示ボタンに iOS では届かない（F5）ので、行自身の操作として出す。'activate' は載せない＝ダブルタップは
 // 今の onPress（詳細を開く）のまま。実行すると onHide（端末内の非表示・予約の貼り直し・ウィジェット更新）を呼ぶ。
@@ -67,6 +77,7 @@ const HIDE_ACTIONS = [{ name: 'hide', label: '非表示にする' }] as const
 const FlatRow = memo(function FlatRow({
   a,
   now,
+  hasMemo,
   rowUi,
   host,
   onOpen,
@@ -74,6 +85,7 @@ const FlatRow = memo(function FlatRow({
 }: {
   a: Assignment
   now: Date
+  hasMemo: boolean
   rowUi: RowUi
   host: SwipeHideHost
   onOpen: (a: Assignment) => void
@@ -103,6 +115,7 @@ const FlatRow = memo(function FlatRow({
               <Text style={[styles.manualBadgeText, { color: rowUi.chipText }]}>手動</Text>
             </View>
           ) : null}
+          {hasMemo ? <MemoMark color={rowUi.labelColor} /> : null}
         </View>
         <Text style={[styles.title, { color: rowUi.valueColor }]} numberOfLines={1}>
           {a.title}
@@ -126,6 +139,7 @@ const AssignRow = memo(function AssignRow({
   now,
   done,
   firstInGroup,
+  hasMemo,
   rowUi,
   host,
   onOpen,
@@ -135,6 +149,7 @@ const AssignRow = memo(function AssignRow({
   now: Date
   done: boolean
   firstInGroup: boolean
+  hasMemo: boolean
   rowUi: RowUi
   host: SwipeHideHost
   onOpen: (a: Assignment) => void
@@ -176,6 +191,7 @@ const AssignRow = memo(function AssignRow({
               <Text style={[styles.manualBadgeText, { color: rowUi.chipText }]}>手動</Text>
             </View>
           ) : null}
+          {hasMemo ? <MemoMark color={rowUi.labelColor} /> : null}
           <Text style={[styles.metaDot, { color: rowUi.chevron }]}>·</Text>
           <View style={styles.deadline}>
             <Ionicons name="time-outline" size={12} color={dColor} />
@@ -364,6 +380,8 @@ export default function AssignmentsScreen() {
   const clearance = useTabBarClearance()
   const { assignmentsView } = useDisplaySettings()
   const [assignments, setAssignments] = useState<Assignment[]>([])
+  // メモがある課題の id の集合（一覧には印だけ出す＝本文は持たない）。
+  const [memoIds, setMemoIds] = useState<ReadonlySet<string>>(() => new Set())
   const [now, setNow] = useState(() => new Date())
   const [filter, setFilter] = useState<AssignmentFilter>('not_submitted')
   // 期限切れ・非表示はデフォルト折りたたみ（主役はこれから迫る締切）。
@@ -388,6 +406,9 @@ export default function AssignmentsScreen() {
   const reload = useCallback(async () => {
     const map = await loadAssignments()
     setAssignments(Object.values(map))
+    loadAssignmentMemos()
+      .then((m) => setMemoIds(new Set(Object.keys(m))))
+      .catch(() => undefined)
   }, [])
 
   useFocusEffect(
@@ -396,6 +417,11 @@ export default function AssignmentsScreen() {
       loadAssignments().then((map) => {
         if (active) setAssignments(Object.values(map))
       })
+      loadAssignmentMemos()
+        .then((m) => {
+          if (active) setMemoIds(new Set(Object.keys(m)))
+        })
+        .catch(() => undefined)
       return () => {
         active = false
       }
@@ -542,13 +568,22 @@ export default function AssignmentsScreen() {
       switch (item.type) {
         case 'assignment':
           return item.variant === 'flat' ? (
-            <FlatRow a={item.a} now={now} rowUi={rowUi} host={swipeHost} onOpen={openDetail} onHide={hide} />
+            <FlatRow
+              a={item.a}
+              now={now}
+              hasMemo={memoIds.has(item.a.url)}
+              rowUi={rowUi}
+              host={swipeHost}
+              onOpen={openDetail}
+              onHide={hide}
+            />
           ) : (
             <AssignRow
               a={item.a}
               now={now}
               done={item.done}
               firstInGroup={item.firstInGroup}
+              hasMemo={memoIds.has(item.a.url)}
               rowUi={rowUi}
               host={swipeHost}
               onOpen={openDetail}
@@ -578,7 +613,7 @@ export default function AssignmentsScreen() {
           return <Text style={[styles.note, { color: rowUi.labelColor }]}>{item.label}</Text>
       }
     },
-    [now, rowUi, swipeHost, openDetail, hide, unhide, onToggle, bulkHideOverdue],
+    [now, memoIds, rowUi, swipeHost, openDetail, hide, unhide, onToggle, bulkHideOverdue],
   )
 
   const listHeader = (
@@ -732,6 +767,7 @@ const styles = StyleSheet.create({
   noMb: { marginBottom: 0 },
   courseRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   manualBadge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 1 },
+  memoMark: { justifyContent: 'center' },
   manualBadgeText: { fontSize: 10, color: COLORS.emeraldDark, fontWeight: '700' },
   dot: { width: 9, height: 9, borderRadius: 5 },
   flatRight: { alignItems: 'flex-end' },

@@ -25,6 +25,8 @@ import { parseDeadlineInput, splitDeadline, formatDeadlineText } from '../assign
 import DeadlineFields, { type DeadlineValue } from '../assignments/DeadlineFields'
 import { isSubmitted } from '../assignments/deadline'
 import { Tag } from '../ui/Tag'
+import AssignmentMemoCard from '../assignments/AssignmentMemoCard'
+import { removeAssignmentMemo } from '../storage/assignmentMemoStore'
 
 const STATUS_LABEL: Record<AssignmentSubmissionStatus, string> = {
   not_submitted: '未提出',
@@ -183,6 +185,8 @@ export default function LetusAssignmentDetailScreen() {
         style: 'destructive',
         onPress: async () => {
           await removeAssignment(assignment.url)
+          // 本人が課題そのものを削除した時は、その課題のメモも消す（同期の失敗で課題が見えなくなった時は消さない）。
+          await removeAssignmentMemo(assignment.url).catch(() => undefined)
           bump()
           refreshAllNotifications().catch(() => undefined)
           notifyWidgetDataChanged()
@@ -213,7 +217,12 @@ export default function LetusAssignmentDetailScreen() {
   return (
     <View style={styles.root}>
       {ui.colors.gradient ? <LinearGradient colors={ui.colors.gradient} style={StyleSheet.absoluteFill} /> : null}
-      <ScrollView contentContainerStyle={[styles.body, { paddingBottom: clearance }]}>
+      {/* メモ欄の入力でキーボードに隠れないよう、iOS はインセットを自動調整する（ManualAssignmentScreen と同じ）。 */}
+      <ScrollView
+        contentContainerStyle={[styles.body, { paddingBottom: clearance }]}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
         <View style={[ui.card, styles.panel]}>
           <Tag label={assignment.courseName || '科目不明'} size="md" />
           <Text style={[styles.title, { color: ui.valueColor }]}>{assignment.title}</Text>
@@ -257,6 +266,9 @@ export default function LetusAssignmentDetailScreen() {
             />
           )}
         </View>
+
+        {/* 自分用メモ（端末の中だけ・大学へは送らない）。 */}
+        <AssignmentMemoCard assignmentId={assignment.url} />
 
         {userManaged ? (
           <View style={[ui.card, { marginTop: 12, gap: 10 }]}>

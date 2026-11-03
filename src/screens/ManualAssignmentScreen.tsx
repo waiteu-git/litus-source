@@ -12,6 +12,8 @@ import { refreshAllNotifications } from '../notifications/notificationRefresh'
 import { notifyWidgetDataChanged } from '../widget/updateWidget'
 import { useAssignmentsVersion } from '../assignments/assignmentsVersion'
 import DeadlineFields from '../assignments/DeadlineFields'
+import AssignmentMemoField from '../assignments/AssignmentMemoField'
+import { loadAssignmentMemos, removeAssignmentMemo, saveAssignmentMemo } from '../storage/assignmentMemoStore'
 import {
   MANUAL_PREFIX,
   parseDeadlineInput,
@@ -39,6 +41,8 @@ export default function ManualAssignmentScreen() {
   const [date, setDate] = useState('')
   const [time, setTime] = useState('23:59')
   const [error, setError] = useState<string | null>(null)
+  // 自分用メモ（端末の中だけ）。課題の記録とは別キーに置き、フォームの保存/追加に同乗して書く。
+  const [memo, setMemo] = useState('')
 
   useEffect(() => {
     if (!editUrl) return
@@ -57,6 +61,9 @@ export default function ManualAssignmentScreen() {
         setNoDeadline(true)
       }
     })
+    loadAssignmentMemos()
+      .then((m) => setMemo(m[editUrl]?.text ?? ''))
+      .catch(() => undefined)
   }, [editUrl])
 
   // 新規追加（編集でない）かつ科目詳細からのプリセットがあれば科目名を初期化する。
@@ -80,7 +87,9 @@ export default function ManualAssignmentScreen() {
       }
     }
     const now = new Date().toISOString()
+    let savedId: string
     if (existing) {
+      savedId = existing.url
       await upsertAssignment({
         ...existing,
         title: t,
@@ -92,7 +101,10 @@ export default function ManualAssignmentScreen() {
     } else {
       const id = `${MANUAL_PREFIX}${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
       await upsertAssignment(makeManualAssignment({ title: t, courseName, deadline }, id, now))
+      savedId = id
     }
+    // 空なら消す扱い（saveAssignmentMemo 側で判定）。メモの失敗で課題の保存は巻き戻さない。
+    await saveAssignmentMemo(savedId, memo).catch(() => undefined)
     bump()
     // 締切の追加・変更は通知予約とウィジェットに即反映する（旧実装は次回収集まで反映されなかった）。
     refreshAllNotifications().catch(() => undefined)
@@ -109,6 +121,8 @@ export default function ManualAssignmentScreen() {
         style: 'destructive',
         onPress: async () => {
           await removeAssignment(editUrl)
+          // 本人が課題そのものを削除した時は、その課題のメモも消す。
+          await removeAssignmentMemo(editUrl).catch(() => undefined)
           bump()
           refreshAllNotifications().catch(() => undefined)
           notifyWidgetDataChanged()
@@ -160,6 +174,10 @@ export default function ManualAssignmentScreen() {
             valueColor={ui.valueColor}
             labelColor={ui.labelColor}
           />
+        </View>
+
+        <View style={[ui.card, styles.card]}>
+          <AssignmentMemoField value={memo} onChange={setMemo} />
         </View>
 
         {error ? <Text style={[styles.error, { color: ui.colors.danger }]}>{error}</Text> : null}
