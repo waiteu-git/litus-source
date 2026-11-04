@@ -56,7 +56,7 @@ import { loadPersonalEvents } from '../storage/personalEventsStore'
 import type { PersonalEvent, PersonalDayKey } from '../timetableEvents/personalEvent'
 import { personalEventAt, hasZeroPeriod, personalEventsOfDay } from '../timetableEvents/personalEventSelectors'
 import { buildTimetableListRows } from '../timetableEvents/timetableListRows'
-import { datedOccurrences, gridMaxPeriod, reconcileSelDay, visibleDays, weekMakeups } from '../timetableEvents/visibleDays'
+import { gridMaxPeriod, reconcileSelDay, visibleDays, weekMakeups } from '../timetableEvents/visibleDays'
 import { loadBulletinDigest } from '../storage/bulletinDigestStore'
 import { courseUnreadCounts } from '../timetableEvents/courseUnread'
 import { swipeTargetDay, type SwipeDirection } from '../timetableEvents/daySwipe'
@@ -359,11 +359,12 @@ export default function TimetableScreen() {
   }, [clampedOffset, weekOffset])
   // 表示週の補講（グリッドの描画・時限行・列の判定で共用）。
   const wkMakeups = weekMakeups(events, wd)
-  // 土日の列は授業・個人予定に加えて、表示週のその日に補講・試験などの日付つき予定があれば出す。
+  // 土日の列は授業・個人予定に加えて、表示週のその日に補講があれば出す。
+  // 試験・その他は授業のコマにしか描けないので列の判定に入れない（入れると中身の無い列が出る）。
   const days: DayKey[] = visibleDays({
     slots: col?.slots ?? [],
     personalEvents,
-    dated: datedOccurrences(events),
+    dated: wkMakeups,
     weekDates: wd,
   })
 
@@ -709,13 +710,17 @@ export default function TimetableScreen() {
                           </Text>
                         </Pressable>
                       ) : mks.length > 0 ? (
-                        // 空きコマの補講は、リスト表示と同じ「補講」バッジ＋科目名で出す（タップ先は無い＝リストの補講行と同じ）。
-                        <View style={styles.gridFill}>
+                        // 空きコマの補講は、リスト表示と同じ「補講」バッジ＋科目名で出す。タップは空きコマと同じく
+                        // 個人予定の追加を開く（補講を描いたせいでそのコマに予定を足せなくならないように）。
+                        <Pressable
+                          style={styles.gridFill}
+                          onPress={() => navigation.navigate('PersonalEventForm', { day: d as PersonalDayKey, period: p })}
+                        >
                           <View style={[styles.badge, { backgroundColor: ui.pillBg }]}><Text style={[styles.badgeText, { color: ui.pillText }]}>補講</Text></View>
                           <Text numberOfLines={2} style={[styles.gridCellText, { color: cellTextColor }]}>
                             {mks.map((m) => m.courseName).join('・')}
                           </Text>
-                        </View>
+                        </Pressable>
                       ) : (
                         <Pressable
                           style={styles.gridFill}

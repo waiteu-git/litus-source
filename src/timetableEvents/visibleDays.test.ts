@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import type { ClassEvent } from './classEvent'
 import { weekDatesFrom } from './weekDates'
 import { defaultWeekMonday } from './weekNav'
-import { datedOccurrences, gridMaxPeriod, reconcileSelDay, visibleDays, weekMakeups } from './visibleDays'
+import { gridMaxPeriod, reconcileSelDay, visibleDays, weekMakeups } from './visibleDays'
 
 // 2026-11-02 は月曜。表示週＝11/2(月)〜11/8(日)。
 const MON = new Date(2026, 10, 2)
@@ -30,7 +30,7 @@ const days = (events: ClassEvent[], extra: { slots?: { day: string }[]; personal
   visibleDays({
     slots: extra.slots ?? [{ day: 'mon' }],
     personalEvents: extra.personal ?? [],
-    dated: datedOccurrences(events),
+    dated: weekMakeups(events, extra.wd ?? WD),
     weekDates: extra.wd ?? WD,
   })
 
@@ -58,8 +58,9 @@ describe('visibleDays', () => {
     expect(days([e])).toEqual([...WEEKDAYS, 'sat'])
   })
 
-  test('試験が表示週の土曜にあれば土曜列が出る', () => {
-    expect(days([ev({ type: 'final', date: '2026-11-07' })])).toEqual([...WEEKDAYS, 'sat'])
+  test('試験・その他だけでは土曜列を出さない（授業のコマにしか描けず、中身の無い列になる）', () => {
+    expect(days([ev({ type: 'final', date: '2026-11-07' })])).toEqual(WEEKDAYS)
+    expect(days([ev({ type: 'other', date: '2026-11-07' })])).toEqual(WEEKDAYS)
   })
 
   test('既定週（日曜は翌週）の日曜補講は wd.sun の実日付で判定する', () => {

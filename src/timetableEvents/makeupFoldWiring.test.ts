@@ -54,18 +54,20 @@ describe('時間割・ホームは、畳んだ後の関数を通して補講を�
   it('時間割は weekMakeups、ホームは todaySchedule を呼び、どちらも type=makeup を直接扱わない', () => {
     const timetable = read('src/screens/TimetableScreen.tsx')
     const home = read('src/screens/HomeScreen.tsx')
-    // 時間割の補講（リスト・グリッド・時限行・列の判定）は表示週の weekMakeups / datedOccurrences から読む（2026-11-04）。
+    // 時間割の補講（リスト・グリッド・時限行・列の判定）は表示週の weekMakeups から読む（2026-11-04）。
     expect(timetable).toMatch(/weekMakeups\(/)
-    expect(timetable).toMatch(/datedOccurrences\(/)
+    // 土日の列は「描ける物」だけで出す＝表示週の補講。試験・その他は授業のコマにしか描けないので列の判定に入れない
+    // （入れると土曜の試験だけで中身の無い列が出ていた）。
+    expect(timetable).toMatch(/dated: wkMakeups,/)
+    expect(timetable).not.toMatch(/datedOccurrences/)
     expect(home).toMatch(/todaySchedule\(/)
     expect(timetable).not.toContain("'makeup'")
     expect(home).not.toContain("'makeup'")
   })
 
-  it('weekMakeups・datedOccurrences は畳み（makeupOccurrences）を通す', () => {
+  it('weekMakeups は畳み（makeupOccurrences）を通す', () => {
     const src = read('src/timetableEvents/visibleDays.ts')
     expect(src).toMatch(/return makeupOccurrences\(events\)\.filter\(/)
-    expect(src).toMatch(/for \(const m of makeupOccurrences\(events\)\)/)
   })
 })
 
@@ -90,8 +92,6 @@ describe("type 'makeup' を直接扱ってよい非テストファイルの許�
     'src/timetableEvents/classEventForm.ts',
     'src/timetableEvents/eventSchedule.ts',
     'src/timetableEvents/eventSelectors.ts',
-    // 単独補講を直接イベント側から外し、補講は makeupOccurrences（畳み済み）側で数える（二重に数えない）。
-    'src/timetableEvents/visibleDays.ts',
   ]
 
   it("'makeup' を含む非テストファイルは許可リストと一致する", () => {

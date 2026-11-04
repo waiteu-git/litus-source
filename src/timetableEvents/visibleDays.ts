@@ -1,6 +1,7 @@
 // 時間割の「表示する曜日列」と「グリッドの時限行」を決める純粋ロジック（React Native非依存・vitest対象）。
-// 平日は常に出す。土日は「毎週の授業」「毎週の個人予定」に加えて、**表示中の週**のその日に日付つきの
-// 予定（補講・試験・その他）がある時だけ出す（2026-11-04 本人裁定。土曜の補講が列ごと隠れていた）。
+// 平日は常に出す。土日は「毎週の授業」「毎週の個人予定」に加えて、**表示中の週**のその日に補講がある時だけ出す
+// （2026-11-04 本人裁定。土曜の補講が列ごと隠れていた）。試験・その他は授業のコマにしか描けないので数えない
+// （数えると、土曜の授業が無い週に土曜の試験だけで中身の無い列が出る）。
 import { makeupOccurrences, type ClassEvent, type MakeupOccurrence } from './classEvent'
 import { todayKey as ymdOf } from './eventSelectors'
 import type { DayKey } from './weekDates'
@@ -11,18 +12,7 @@ const DAY_ORDER: readonly DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 
 export type DatedOccurrence = { date: string; periods: number[] }
 
 /**
- * 列の判定に使う日付つきの予定。直接イベント（休講・教室変更・試験・その他）はその日付、
- * 補講は makeupOccurrences（休講内包＋単独・重複は畳む）の日付で数える。単独補講はオカレンス側へ寄せる（二重に数えない）。
- */
-export function datedOccurrences(events: ClassEvent[]): DatedOccurrence[] {
-  const out: DatedOccurrence[] = []
-  for (const e of events) if (e.type !== 'makeup') out.push({ date: e.date, periods: e.periods })
-  for (const m of makeupOccurrences(events)) out.push({ date: m.date, periods: m.periods })
-  return out
-}
-
-/**
- * 表示する曜日（DAY_ORDER 順）。土日は授業・個人予定・表示週の日付つき予定のいずれかがあれば出す。
+ * 表示する曜日（DAY_ORDER 順）。土日は授業・個人予定・表示週の日付つき予定（呼び出し側は weekMakeups）のいずれかがあれば出す。
  * ⚠ 日付は weekDates の**実日付**で照合する（既定週は日曜だけ翌週になるため、月曜〜日曜の範囲で引かない）。
  */
 export function visibleDays(input: {

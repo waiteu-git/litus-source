@@ -69,6 +69,22 @@ function jsxProp(attrs: string, name: string): string | null {
 }
 
 /**
+ * `const name = useCallback(...)` の呼び出しの括弧の対応を数えて切り出し、最後の引数が空配列 `[]` かを見る。
+ * 宣言が無ければ false（fail-open にしない）。
+ */
+function isEmptyDepsCallback(src: string, name: string): boolean {
+  const head = `const ${name} = useCallback(`
+  const start = src.indexOf(head)
+  if (start < 0) return false
+  const from = start + head.length
+  for (let i = from, depth = 1; i < src.length; i++) {
+    if (src[i] === '(') depth++
+    else if (src[i] === ')' && --depth === 0) return /,\s*\[\s*\],?\s*$/.test(src.slice(from, i))
+  }
+  return false
+}
+
+/**
  * Android のダイアログは **開いている間に再レンダーされても開き直さない** こと。
  *
  * datetimepicker（9.1.0）の Android 版は `onChange` の同一性か `value` の時刻が変わるたびに
@@ -90,8 +106,14 @@ describe('Android の日付ダイアログは再レンダーで巻き戻らな�
     const onChange = jsxProp(android[0], 'onChange')
     // インラインの関数式だとレンダーごとに別物になり、ダイアログが開き直される。
     expect(onChange).toMatch(/^[A-Za-z_$][\w$]*$/)
-    const decl = new RegExp(`const ${onChange} = useCallback\\([\\s\\S]*?,\\s*\\[\\],?\\s*\\)`)
-    expect(wrapper).toMatch(decl)
+    expect(isEmptyDepsCallback(wrapper, onChange!)).toBe(true)
+  })
+
+  it('空依存の判定は、依存つきの useCallback を後ろの別の `, [])` で通さない', () => {
+    // 最小一致の正規表現だと、依存が空でない宣言から後ろのコードの `, [])` まで飛んで通ってしまっていた。
+    const loose = 'const h = useCallback((e) => f(e), [dep])\nconst g = useMemo(() => 1, [])\n'
+    expect(isEmptyDepsCallback(loose, 'h')).toBe(false)
+    expect(isEmptyDepsCallback('const h = useCallback(\n  (e) => f(e),\n  [],\n)\n', 'h')).toBe(true)
   })
 
   it('value は開いた時点で凍結した値（useState の初期値）を渡す', () => {
