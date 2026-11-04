@@ -44,7 +44,7 @@ import { COLORS } from '../theme'
 import { useDisplaySettings } from '../displaySettings'
 import { loadClassEvents } from '../storage/classEventsStore'
 import type { ClassEvent } from '../timetableEvents/classEvent'
-import { pickCellEvent, upcomingMakeups } from '../timetableEvents/eventSelectors'
+import { pickCellEvent } from '../timetableEvents/eventSelectors'
 import { cellBadgeText, shortDate } from '../timetableEvents/eventLabels'
 import { useClassEventsVersion } from '../timetableEvents/classEventsVersion'
 import { useAttendanceVersion } from '../attendance/attendanceVersion'
@@ -54,8 +54,9 @@ import { computeAttendanceRisk } from '../attendance/attendanceRisk'
 import { resolveTermDates, deriveExcludedDates } from '../attendance/attendanceTerm'
 import { loadPersonalEvents } from '../storage/personalEventsStore'
 import type { PersonalEvent, PersonalDayKey } from '../timetableEvents/personalEvent'
-import { personalEventAt, daysWithPersonal, hasZeroPeriod, personalEventsOfDay } from '../timetableEvents/personalEventSelectors'
+import { personalEventAt, hasZeroPeriod, personalEventsOfDay } from '../timetableEvents/personalEventSelectors'
 import { buildTimetableListRows } from '../timetableEvents/timetableListRows'
+import { datedOccurrences, gridMaxPeriod, reconcileSelDay, visibleDays, weekMakeups } from '../timetableEvents/visibleDays'
 import { loadBulletinDigest } from '../storage/bulletinDigestStore'
 import { courseUnreadCounts } from '../timetableEvents/courseUnread'
 import { swipeTargetDay, type SwipeDirection } from '../timetableEvents/daySwipe'
@@ -356,10 +357,15 @@ export default function TimetableScreen() {
   useEffect(() => {
     if (clampedOffset !== weekOffset) setWeekOffset(clampedOffset)
   }, [clampedOffset, weekOffset])
-  const hasSat = !!col?.slots.some((s) => s.day === 'sat')
-  const personalDays = daysWithPersonal(personalEvents)
-  const hasSun = personalDays.has('sun')
-  const days = DAY_ORDER.filter((d) => (d === 'sat' ? hasSat || personalDays.has('sat') : d === 'sun' ? hasSun : true))
+  // 表示週の補講（グリッドの描画・時限行・列の判定で共用）。
+  const wkMakeups = weekMakeups(events, wd)
+  // 土日の列は授業・個人予定に加えて、表示週のその日に補講・試験などの日付つき予定があれば出す。
+  const days: DayKey[] = visibleDays({
+    slots: col?.slots ?? [],
+    personalEvents,
+    dated: datedOccurrences(events),
+    weekDates: wd,
+  })
 
   // selDay は常に days の要素でなければならない（土日は非同期ロード前後で days に出入りするため）。
   // - 現在の selDay が days から外れた場合: 今日が有効ならそこへ、無ければ 'mon' へ是正する（自動選択扱い）。
@@ -367,14 +373,11 @@ export default function TimetableScreen() {
   //   新たに有効になったなら、今日へ追従する（例: 日曜の個人予定ロード完了後に 'sun' へ戻る）。
   //   ユーザーが手動で別タブを選んだ後は追従しない。
   useEffect(() => {
-    if (days.includes(selDay)) {
-      if (selDayAutoRef.current && selDay !== todayKey && days.includes(todayKey)) {
-        setSelDay(todayKey)
-      }
-      return
-    }
-    selDayAutoRef.current = true
-    setSelDay(days.includes(todayKey) ? todayKey : 'mon')
+    // 判定は reconcileSelDay（列が残る週送りでは選択を保つ・消えた時だけ戻す）。
+    const next = reconcileSelDay({ days, selDay, todayKey, auto: selDayAutoRef.current })
+    if (!next) return
+    selDayAutoRef.current = next.auto
+    setSelDay(next.selDay)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [days.join(','), todayKey])
 
@@ -418,18 +421,17 @@ export default function TimetableScreen() {
   const p2 = (n: number) => String(n).padStart(2, '0')
   const ymd = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
   const selDayKey = ymd(wd[selDay])
-  const dayMakeups = upcomingMakeups(events, viewedMonday).filter((m) => m.date === selDayKey)
+  const dayMakeups = wkMakeups.filter((m) => m.date === selDayKey)
   const startTime = (period: number) => col?.periodTimes?.periods.find((p) => p.period === period)?.start ?? ''
   const endTime = (period: number) => col?.periodTimes?.periods.find((p) => p.period === period)?.end ?? ''
 
-  // グリッド表示用: 授業がある最大時限まで（最低6限は確保）。
+  // グリッド表示用: 授業と表示週の補講がある最大時限まで（最低6限は確保）。
+  const maxPeriod = col ? gridMaxPeriod(col.slots, wkMakeups) : 0
   const periods = useMemo(() => {
     if (!col) return []
-    let max = 6
-    for (const s of col.slots) if (s.period > max) max = s.period
-    const base = Array.from({ length: max }, (_, i) => i + 1)
+    const base = Array.from({ length: maxPeriod }, (_, i) => i + 1)
     return hasZeroPeriod(personalEvents) ? [0, ...base] : base
-  }, [col, personalEvents])
+  }, [col, maxPeriod, personalEvents])
 
   function slotAt(day: DayKey, period: number) {
     return colQ?.slots.find((s) => s.day === day && s.period === period) ?? null
@@ -644,6 +646,9 @@ export default function TimetableScreen() {
                   const slot = slotAt(d, p)
                   const classes = slot?.classes ?? []
                   const pev = personalEventAt(personalEvents, d as PersonalDayKey, p)
+                  // このセル（表示週のその日×時限）に落ちる補講。リスト表示の dayMakeups と同じ wkMakeups から引く。
+                  const cellKey = ymd(wd[d])
+                  const mks = wkMakeups.filter((m) => m.date === cellKey && m.periods.includes(p))
                   const today = isCurrentWeek && d === todayKey
                   const isNow = isCurrentWeek && today && classes.length > 0 && p === curPeriod
                   // ステータスドットはセル単位（積みコマは科目群を集約）。単一科目なら現状と同一。
@@ -662,7 +667,8 @@ export default function TimetableScreen() {
                   const anyUpdated = classes.some((c) => updatedCodes.has(c.courseCode))
                   const anyDanger = classes.some((c) => dangerCodes.has(c.courseCode))
                   const anyUnread = classes.some((c) => unreadCodes.has(c.courseCode))
-                  const anyEvent = perClass.some((pc) => !!pc.gev)
+                  // 補講が授業・個人予定と重なるセルは、イベントの点で知らせる（名前は空きセルにだけ出す）。
+                  const anyEvent = perClass.some((pc) => !!pc.gev) || ((classes.length > 0 || !!pev) && mks.length > 0)
                   // 単一科目セルは従来通りセル全体を薄表示（旧単一Pressable時代と同一の見た目）。
                   // 積みコマは科目ごとに薄くする（下）ため、セル全体は薄くしない（二重掛け回避）。
                   const cellDim = !stacked && perClass.some((pc) => pc.dim)
@@ -671,7 +677,7 @@ export default function TimetableScreen() {
                       key={d}
                       style={[
                         styles.gridCell,
-                        { backgroundColor: isNow ? cellNowBg : classes.length ? (today ? cellTodayBg : cellFilledBg) : cellBg },
+                        { backgroundColor: isNow ? cellNowBg : classes.length || mks.length ? (today ? cellTodayBg : cellFilledBg) : cellBg },
                         isNow ? styles.gridCellNow : today && classes.length ? styles.gridCellToday : null,
                         !classes.length && pev ? [styles.personalCell, { backgroundColor: ui.colors.gridCellPersonalBg }] : null,
                         cellDim ? styles.offCell : null,
@@ -702,6 +708,14 @@ export default function TimetableScreen() {
                             {pev.title}
                           </Text>
                         </Pressable>
+                      ) : mks.length > 0 ? (
+                        // 空きコマの補講は、リスト表示と同じ「補講」バッジ＋科目名で出す（タップ先は無い＝リストの補講行と同じ）。
+                        <View style={styles.gridFill}>
+                          <View style={[styles.badge, { backgroundColor: ui.pillBg }]}><Text style={[styles.badgeText, { color: ui.pillText }]}>補講</Text></View>
+                          <Text numberOfLines={2} style={[styles.gridCellText, { color: cellTextColor }]}>
+                            {mks.map((m) => m.courseName).join('・')}
+                          </Text>
+                        </View>
                       ) : (
                         <Pressable
                           style={styles.gridFill}
