@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native'
 import DateTimePicker from '@react-native-community/datetimepicker'
 import { Text } from './Text'
@@ -10,16 +10,17 @@ import { pickerPresentation } from './dateTimePickerPresentation'
  * 日付/時刻ピッカーの唯一の生成点（ラチェット: dateTimePickerGuard.test.ts）。
  *
  * 画面側の体験は両OSで同じ「押したら選べて、選び終わったら閉じる」に揃える。
- * Android は素の DateTimePicker が既にそうなっているので **触らない**。iOS だけ、
- * インライン埋め込みという性質を自前モーダルで包んで同じ体験に寄せる
+ * Android は素の DateTimePicker がダイアログとして既にそうなっているが、**開いている間の
+ * 再レンダーで開き直される**ので、値と onChange を固定して渡す（AndroidDateTimeDialog）。
+ * iOS は、インライン埋め込みという性質を自前モーダルで包んで同じ体験に寄せる
  * （`display` を変えるだけでは常駐する性質は消えない）。
  *
- * 呼び出し規約: `open` が false の間は何も描かない。iOS 版は開くたびにマウントされるので、
- * ドラフト（スピナーで回している途中の値）は開き直すと必ず初期値へ戻る。
+ * 呼び出し規約: `open` が false の間は何も描かない。両OSとも開くたびにマウントされるので、
+ * 初期値は開いた時点のものに固定され、開き直すと必ず初期値へ戻る。
  */
 export default function DateTimeSheet(props: {
   open: boolean
-  /** 初期値。閉じている間は参照されない（毎レンダー新しい Date を渡してよい）。 */
+  /** 初期値。開いた時点の値だけが使われる（開いている間に変わっても反映しない＝毎レンダー新しい Date を渡してよい）。 */
   value: Date
   mode: 'date' | 'time'
   is24Hour?: boolean
@@ -31,14 +32,41 @@ export default function DateTimeSheet(props: {
 }) {
   if (!props.open) return null
   if (pickerPresentation(Platform.OS) === 'modalSpinner') return <IosDateTimeSheet {...props} />
-  return (
-    <DateTimePicker
-      value={props.value}
-      mode={props.mode}
-      is24Hour={props.is24Hour}
-      onChange={(e, d) => (e.type === 'set' && d ? props.onConfirm(d) : props.onCancel())}
-    />
+  return <AndroidDateTimeDialog {...props} />
+}
+
+/**
+ * Android 専用。ネイティブダイアログに **レンダーをまたいで同一の value と onChange** を渡す。
+ *
+ * datetimepicker（9.1.0）の Android 版は onChange の同一性か value の時刻が変わるたびに
+ * DateTimePickerAndroid.open を呼び直し、ネイティブ側は開いているダイアログを初期値へ
+ * 戻す。親は 30 秒ごと（出席中は 1 秒ごと）に再レンダーされるので、そのまま渡すと
+ * 選んでいる途中の日付が今日へ巻き戻っていた（ガード: dateTimePickerGuard.test.ts）。
+ * 最新のコールバックは ref 越しに呼ぶので、固定しても古い onConfirm を掴まない。
+ */
+function AndroidDateTimeDialog({
+  value,
+  mode,
+  is24Hour,
+  onConfirm,
+  onCancel,
+}: {
+  value: Date
+  mode: 'date' | 'time'
+  is24Hour?: boolean
+  onConfirm: (d: Date) => void
+  onCancel: () => void
+}) {
+  // 開くたびにマウントされるので、開いた時点の値に固定してよい。
+  const [initial] = useState(value)
+  const latest = useRef({ onConfirm, onCancel })
+  latest.current = { onConfirm, onCancel }
+  const handleChange = useCallback(
+    (e: { type: string }, d?: Date) =>
+      e.type === 'set' && d ? latest.current.onConfirm(d) : latest.current.onCancel(),
+    [],
   )
+  return <DateTimePicker value={initial} mode={mode} is24Hour={is24Hour} onChange={handleChange} />
 }
 
 /**

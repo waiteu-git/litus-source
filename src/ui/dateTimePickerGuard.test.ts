@@ -49,3 +49,55 @@ describe('日付ピッカー生成点のガード（ラチェット）', () => {
     expect(findStaticImportsOf(wrapper, [PICKER]).length).toBe(1)
   })
 })
+
+/** ラッパー内の `<DateTimePicker ... />` 要素を属性文字列ごと取り出す。 */
+function pickerElements(src: string): string[] {
+  return [...src.matchAll(/<DateTimePicker\b([\s\S]*?)\/>/g)].map((m) => m[1])
+}
+
+/** `name={...}` の中身（波括弧の対応を数えて取る）。無ければ null。 */
+function jsxProp(attrs: string, name: string): string | null {
+  const start = attrs.search(new RegExp(`\\b${name}=\\{`))
+  if (start < 0) return null
+  let i = attrs.indexOf('{', start)
+  const from = i + 1
+  for (let depth = 0; i < attrs.length; i++) {
+    if (attrs[i] === '{') depth++
+    else if (attrs[i] === '}' && --depth === 0) return attrs.slice(from, i).trim()
+  }
+  return null
+}
+
+/**
+ * Android のダイアログは **開いている間に再レンダーされても開き直さない** こと。
+ *
+ * datetimepicker（9.1.0）の Android 版は `onChange` の同一性か `value` の時刻が変わるたびに
+ * `DateTimePickerAndroid.open` を呼び直し、ネイティブ側は開いているダイアログを
+ * updateDate/updateTime で初期値へ戻す。親は 30 秒ごと（出席中は 1 秒ごと）に再レンダー
+ * されるので、インラインの矢印関数や毎レンダー作る Date を渡すと、選んでいる途中の日付が
+ * 今日へ巻き戻る（実機で発覚・型チェックもテストも通る）。
+ * vitest はレンダラを持たないので、ソースの形で「安定した参照を渡している」ことを固定する。
+ */
+describe('Android の日付ダイアログは再レンダーで巻き戻らない（ソースの形のガード）', () => {
+  const wrapper = readFileSync(join(__dirname, 'DateTimeSheet.tsx'), 'utf8')
+  const android = pickerElements(wrapper).filter((a) => !/display="spinner"/.test(a))
+
+  it('Android 向けの DateTimePicker がちょうど1つある', () => {
+    expect(android).toHaveLength(1)
+  })
+
+  it('onChange はレンダーをまたいで同一の参照（空依存の useCallback）を渡す', () => {
+    const onChange = jsxProp(android[0], 'onChange')
+    // インラインの関数式だとレンダーごとに別物になり、ダイアログが開き直される。
+    expect(onChange).toMatch(/^[A-Za-z_$][\w$]*$/)
+    const decl = new RegExp(`const ${onChange} = useCallback\\([\\s\\S]*?,\\s*\\[\\],?\\s*\\)`)
+    expect(wrapper).toMatch(decl)
+  })
+
+  it('value は開いた時点で凍結した値（useState の初期値）を渡す', () => {
+    const value = jsxProp(android[0], 'value')
+    // props から直接渡すと、呼び出し側が毎レンダー作る Date で時刻が変わり開き直される。
+    expect(value).toMatch(/^[A-Za-z_$][\w$]*$/)
+    expect(wrapper).toMatch(new RegExp(`const \\[${value}\\] = useState\\(`))
+  })
+})
