@@ -1,4 +1,4 @@
-import { forwardRef } from 'react'
+import { forwardRef, type ComponentRef } from 'react'
 import {
   Text as RNText,
   TextInput as RNTextInput,
@@ -16,13 +16,13 @@ import { toPlexStyle } from './fontFamily'
  * （素の react-native の Text を直接使わない）。フォント未ロード時は RN が
  * システムフォントへフォールバックするため、ロード失敗でも表示は継続する。
  */
-export const Text = forwardRef<RNText, TextProps>(function PlexText({ style, ...rest }, ref) {
+export const Text = forwardRef<ComponentRef<typeof RNText>, TextProps>(function PlexText({ style, ...rest }, ref) {
   const flat = StyleSheet.flatten(style) as TextStyle | undefined
   return <RNText ref={ref} {...rest} style={toPlexStyle(flat)} />
 })
 
 /** Text と同じウェイト変換を適用した TextInput（入力欄の書体を本文と揃える）。 */
-export const TextInput = forwardRef<RNTextInput, TextInputProps>(function PlexTextInput(
+export const TextInput = forwardRef<ComponentRef<typeof RNTextInput>, TextInputProps>(function PlexTextInput(
   { style, ...rest },
   ref,
 ) {

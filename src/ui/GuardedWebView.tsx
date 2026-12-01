@@ -24,10 +24,14 @@ import { WebView as RNWebView, type WebViewProps } from 'react-native-webview'
 import { isDemoNamespace } from '../storage/asyncStorage'
 import { resolveCacheEnabled } from './webViewCookieJar'
 
-/** ref の型として使う（`useRef<WebViewInstance>(null)`）。 */
-export type WebViewInstance = RNWebView
+/**
+ * ref の型として使う（`useRef<WebViewInstance>(null)`）。
+ * webview 14 の型は `WebView<P = undefined>` で props を `WebViewProps & P` と書くため、
+ * 既定のままだと props が never になる（13 系は既定が {} だった）。`object` を明示して避ける。
+ */
+export type WebViewInstance = RNWebView<object>
 
-export const WebView = forwardRef<RNWebView, WebViewProps>(function GuardedWebView(props, ref) {
+export const WebView = forwardRef<WebViewInstance, WebViewProps>(function GuardedWebView(props, ref) {
   // デモ中は WebView を1つも作らない＝通信ゼロを構造的に担保する。
   if (isDemoNamespace()) return null
   // cacheEnabled は **{...props} より後**に置く。前に置くと呼び出し側の false に上書きされ、

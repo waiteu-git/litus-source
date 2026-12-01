@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Alert, Keyboard, Pressable, ScrollView, StyleSheet, View, type TextInput as RNTextInput } from 'react-native'
 import { Text, TextInput } from '../ui/Text'
 import { useIsFocused } from '@react-navigation/native'
@@ -24,7 +24,7 @@ import { COLORS } from '../theme'
  * この画面を開いている間だけエンジンを起動させる。
  */
 export default function AttendanceScreen() {
-  const inputRef = useRef<RNTextInput>(null)
+  const inputRef = useRef<ComponentRef<typeof RNTextInput>>(null)
   const ui = useUi()
   const dark = ui.dark
   const clearance = useTabBarClearance()

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { Text } from '../ui/Text'
@@ -67,7 +67,7 @@ export default function SubjectScheduleScreen() {
   const attendanceY = useRef<number | null>(null)
   const patternY = useRef<number | null>(null)
   const focusScroll = useRef<FocusScrollState>(initialFocusScrollState)
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
 
   function maybeScrollToFocus() {
     const y = focus === 'attendance' ? attendanceY.current : patternY.current

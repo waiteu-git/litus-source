@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Animated, Dimensions, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Text } from '../ui/Text'
 import { LinearGradient } from 'expo-linear-gradient'
@@ -29,7 +29,7 @@ const SLIDES = [
 export default function OnboardingSlides({ onDone }: { onDone: () => void }) {
   const insets = useSafeAreaInsets()
   const [page, setPage] = useState(0)
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const width = Dimensions.get('window').width
   const last = page >= SLIDES.length - 1
 

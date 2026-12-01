@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import DateTimeSheet from '../ui/DateTimeSheet'
@@ -114,7 +114,7 @@ export default function ClassEventFormScreen() {
 
   // 補講欄へ寄せる（初回だけ）。補講欄は初期表示の約500pt下にあり、寄せないと候補に気づけない。animated: false＝モーション規約に触れない。
   // 判定は読み込み完了の直後に1回だけ（種類や補講の状態をあとから触った時には発火させない）。
-  const scrollRef = useRef<ScrollView>(null)
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null)
   const makeupCardY = useRef<number | null>(null)
   const focusPending = useRef(false)
   const focusMakeupCard = () => {
