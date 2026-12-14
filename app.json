@@ -76,7 +76,7 @@
         {
           "android": {
             "usesCleartextTraffic": false,
-            "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keepnames class * extends androidx.room.RoomDatabase\n"
+            "extraProguardRules": "-keep class * extends androidx.room.RoomDatabase { <init>(); }\n-keepnames class * extends androidx.room.RoomDatabase\n-keep class * extends androidx.work.InputMerger { <init>(); }\n"
           }
         }
       ],
