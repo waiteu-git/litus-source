@@ -25,6 +25,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    build: 226,
+    version: '1.1.4',
+    date: '2026/12/14',
+    items: [
+      '今後の iOS・Android のアップデートに備え、アプリの開発環境を更新しました。画面や機能、使い方は変わりません',
+    ],
+  },
+  {
     build: 225,
     version: '1.1.3',
     date: '2026/11/04',

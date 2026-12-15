@@ -3,6 +3,10 @@
 東京理科大生向け非公式アプリ「リタス」の変更履歴。
 配信中 → [App Store](https://apps.apple.com/jp/app/id6799900160) ／ [Google Play](https://play.google.com/store/apps/details?id=dev.waiteu.litus)
 
+## v1.1.4（build 226）
+
+- 今後の iOS・Android のアップデートに備え、アプリの開発環境を更新しました。画面や機能、使い方は変わりません
+
 ## v1.1.3（build 225）
 
 - 課題の詳細画面に、自分用のメモを書けるようにしました。メモはこの端末の中だけに保存され、大学には送られません。メモを付けた課題には、一覧に「メモあり」の印が出ます
