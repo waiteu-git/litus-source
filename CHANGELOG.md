@@ -3,6 +3,10 @@
 東京理科大生向け非公式アプリ「リタス」の変更履歴。
 配信中 → [App Store](https://apps.apple.com/jp/app/id6799900160) ／ [Google Play](https://play.google.com/store/apps/details?id=dev.waiteu.litus)
 
+## v1.1.5（build 227）
+
+- iPhone で、LETUS の課題のオンラインテキストの入力欄に文字を打てない不具合を直しました
+
 ## v1.1.4（build 226）
 
 - 今後の iOS・Android のアップデートに備え、アプリの開発環境を更新しました。画面や機能、使い方は変わりません

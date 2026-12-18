@@ -25,6 +25,14 @@ export type ChangelogEntry = {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    build: 227,
+    version: '1.1.5',
+    date: '2026/12/18',
+    items: [
+      'iPhone で、LETUS の課題のオンラインテキストの入力欄に文字を打てない不具合を直しました',
+    ],
+  },
+  {
     build: 226,
     version: '1.1.4',
     date: '2026/12/14',
