@@ -17,12 +17,16 @@
  * もうひとつの役割: iOS で Cookie 入れ物が WebView ごとに分裂するのを止める
  * （`resolveCacheEnabled` / webViewCookieJar.ts に理由を全部書いた）。生成点が1つなので、
  * 呼び出し側が `cacheEnabled={false}` を書いてもここで矯正され、SSO セッションが割れない。
+ *
+ * 3つ目: 許可リストに `about:srcdoc` を足す（`resolveOriginWhitelist` に理由）。無いと iOS で
+ * LETUS の提出エディタ（TinyMCE）の編集領域が作られず、文字を打てない。
  */
 import { forwardRef } from 'react'
 import { Platform } from 'react-native'
 import { WebView as RNWebView, type WebViewProps } from 'react-native-webview'
 import { isDemoNamespace } from '../storage/asyncStorage'
 import { resolveCacheEnabled } from './webViewCookieJar'
+import { resolveOriginWhitelist } from './webViewOriginWhitelist'
 
 /**
  * ref の型として使う（`useRef<WebViewInstance>(null)`）。
@@ -41,6 +45,7 @@ export const WebView = forwardRef<WebViewInstance, WebViewProps>(function Guarde
       ref={ref}
       {...props}
       cacheEnabled={resolveCacheEnabled(props.cacheEnabled, Platform.OS)}
+      originWhitelist={resolveOriginWhitelist(props.originWhitelist)}
     />
   )
 })
