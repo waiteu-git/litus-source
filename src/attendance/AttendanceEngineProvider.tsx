@@ -184,6 +184,10 @@ export function AttendanceEngineProvider({ children }: { children: ReactNode }) 
   const lastCodeRef = useRef('')
   // 1回の送信操作あたりの自動再送回数（submit() で0に戻す）。
   const submitRetryRef = useRef(0)
+  // 送信中の同期ガード（監査 L-2）。ボタンの disabled は再レンダー後にしか効かず、連打で submit() が
+  // 2回走ると送信 JS が2本注入されうる。submitReaction の reactionBusyRef と同じく ref で同期に止める。
+  // 解除は phase が 'submitting' を抜けた時（submitResult・reboot・retry 等）に一本化する（下の effect）。
+  const submittingRef = useRef(false)
 
   const [state, dispatch] = useReducer(attendanceReducer, initialEngineState)
   const [code, setCode] = useState('')
@@ -272,6 +276,13 @@ export function AttendanceEngineProvider({ children }: { children: ReactNode }) 
   const windowKey = (date: string, window: string) => `${date}|${window}`
 
   phaseRef.current = state.phase
+
+  // 送信ガードは phase に従って下ろす＝結果（成功/失敗）・WebView 再起動・やり直しのどれで
+  // 'submitting' を抜けても解ける。自動再送は submitStart を撃ち直すだけで phase は submitting の
+  // まま＝ガードを立てたまま再送し、利用者の追加の送信とは重ならない。
+  useEffect(() => {
+    if (state.phase !== 'submitting') submittingRef.current = false
+  }, [state.phase])
 
   // 起動ポリシー: 授業時間帯 または 出席画面フォーカス中。停止中は WebView をアンマウント。
   // リモートkill switch（attendance）中はどちらでも起動しない（Provider自体は
@@ -1044,8 +1055,10 @@ export function AttendanceEngineProvider({ children }: { children: ReactNode }) 
   }
 
   function submit() {
+    if (submittingRef.current) return
     const c = normalizeAttendanceCode(code)
     if (!c) return
+    submittingRef.current = true
     lastCodeRef.current = c
     // 確認窓（submitOutcome）の起点。無期限に「確認しています」を出さないための基準時刻。
     setSubmitAt(Date.now())
