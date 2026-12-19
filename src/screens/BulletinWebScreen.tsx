@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native'
+import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '../ui/Text'
 import { WebView, type WebViewInstance } from '../ui/GuardedWebView'
 import { useWebViewBack } from '../ui/useWebViewBack'
@@ -16,6 +16,7 @@ import {
 import { nextBulletinWebStep, type BulletinWebSignal } from '../collect/bulletinWebFlow'
 import { CLASS_DOWNLOAD_CAPTURE_JS, filenameFromContentDisposition } from '../collect/classDownload'
 import { classifySharePayload, sanitizeDownloadFilename } from './pdfShare'
+import { classifyLinkTarget } from '../links/externalLink'
 import * as FileSystem from 'expo-file-system/legacy'
 import * as Sharing from 'expo-sharing'
 import { loadBulletinDigest, updateBulletinItem } from '../storage/bulletinDigestStore'
@@ -75,6 +76,11 @@ export default function BulletinWebScreen() {
 
   function inject(js: string) {
     webviewRef.current?.injectJavaScript(js)
+  }
+
+  /** OSに渡して外部アプリ/ブラウザで開く。開けないときは黙らず知らせる（WebViewerScreen と同じ）。 */
+  function openExternally(target: string) {
+    Linking.openURL(target).catch(() => setNotice('このリンクを開けるアプリが見つかりませんでした'))
   }
 
   function scheduleReprobe() {
@@ -192,6 +198,16 @@ export default function BulletinWebScreen() {
         cacheEnabled={false}
         onLoadEnd={onLoadEnd}
         onMessage={(e) => onMessage(e.nativeEvent.data)}
+        onShouldStartLoadWithRequest={(req) => {
+          // 学外サイトはアプリ内で開かない（監査 I-1）。このWebViewはCLASS/LETUSのクッキー入れ物を
+          // 共有しているため、掲示本文のリンク先の第三者サイトを読ませずOSに渡す（WebViewerScreen と同じ）。
+          // 学内・SSO・iframe（CLASSのフレーム）は in-app のまま。添付DLは注入JSの横取りで遷移しない。
+          if (classifyLinkTarget({ url: req.url, isTopFrame: req.isTopFrame }) === 'external') {
+            openExternally(req.url)
+            return false
+          }
+          return true
+        }}
         style={styles.web}
       />
       {notice ? (
