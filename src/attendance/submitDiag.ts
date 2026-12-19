@@ -91,8 +91,11 @@ export function toSubmitDiag(
 /**
  * 自動再送してよいか。
  *
- * **`ajaxError` が来た時だけ**＝送信リクエストがCLASSに到達していないと確定した場合に限る。
+ * **ネットワーク層の失敗だけ**＝`ajaxError` が来て、しかも HTTP の応答を一切受け取っていない
+ * （`ajaxStatus` が 0 か未観測）かつタイムアウト・中断ではない場合に限る。
  * 到達していない以上、再送しても二重登録にならない（これが安全に自動回復できる根拠）。
+ * **`ajaxError` だけでは到達していない証拠にならない**（監査 L-1）: PrimeFaces の onerror は
+ * HTTP 4xx/5xx やタイムアウトでも発火し、その時サーバは POST を処理済みかもしれない。
  * 「応答は返ったが出席済みにならない」ケースは到達済みかもしれず曖昧なので**再送しない**
  * （別授業への誤送信・二重登録のリスクを、得られるものに見合わず抱え込まないため）。
  */
@@ -111,9 +114,13 @@ export function shouldAutoRetrySubmit(opts: {
   if (attended || !hasCode) return false
   if (result.wrong) return false // コード誤りは再送しても無意味
   // **result.ok では止めない。** ok は応答文言の一致でしかなく誤爆する（2026-07-22）。
-  // 一方 ajaxError は「CLASSに届いていない」確定証拠で、届いていない以上は二重登録に
+  // 一方ネットワーク層の失敗は「CLASSに届いていない」証拠で、届いていない以上は二重登録に
   // ならない＝ここで再送を封じると、誤一致のせいで唯一の安全な自動回復を失う。
   if (!result.ajaxError) return false // 到達したかもしれない＝再送しない
+  // HTTP の応答（status>0）を受け取った＝サーバに届いている（4xx/5xx でも処理済みかもしれない）。
+  if (typeof result.ajaxStatus === 'number' && result.ajaxStatus !== 0) return false
+  // タイムアウト・中断は送信後に切れた可能性がある（status=0 でもサーバは処理済みかもしれない）。
+  if (result.ajaxError === 'timeout' || result.ajaxError === 'abort') return false
   return tries < max
 }
 

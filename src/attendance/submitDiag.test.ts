@@ -55,6 +55,22 @@ describe('shouldAutoRetrySubmit', () => {
   it('コードを保持していなければ再送しない', () => {
     expect(shouldAutoRetrySubmit({ ...ctx, hasCode: false, result: { ...base, ajaxError: 'error' } })).toBe(false)
   })
+  // PrimeFaces の onerror は HTTP 4xx/5xx やタイムアウトでも発火し、その時サーバは POST を
+  // 処理済みかもしれない（監査 L-1）。再送してよいのは HTTP の応答を一切受け取っていない
+  // ネットワーク層の失敗（status=0 か未観測）で、かつタイムアウト・中断ではない時だけ。
+  it('HTTP の応答（status>0）を受け取っていたら ajaxError でも再送しない', () => {
+    for (const ajaxStatus of [200, 400, 403, 500, 502, 503]) {
+      expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'error', ajaxStatus } })).toBe(false)
+    }
+  })
+  it('status=0（ネットワーク層の失敗）なら再送する', () => {
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'error', ajaxStatus: 0 } })).toBe(true)
+  })
+  it('タイムアウト・中断は status=0 でも再送しない（送信後に切れた＝届いたかもしれない）', () => {
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'timeout', ajaxStatus: 0 } })).toBe(false)
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'abort', ajaxStatus: 0 } })).toBe(false)
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'timeout' } })).toBe(false)
+  })
   it('上限を超えたら再送しない（何度も撃たない）', () => {
     expect(shouldAutoRetrySubmit({ ...ctx, tries: SUBMIT_MAX_RETRY, result: { ...base, ajaxError: 'error' } })).toBe(false)
   })
