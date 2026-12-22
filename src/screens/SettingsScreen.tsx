@@ -190,8 +190,9 @@ export default function SettingsScreen() {
 
   // 端末内の保存データをリセット。破壊的なので二段階で確認する。
   // 文言は**実装に合わせること**（ストアのデータセーフティ申告へ転記されるため、実装で裏の
-  // 取れない主張を書くと虚偽記載になる）。現在の resetAll.ts は 予約通知 → Cookie → AsyncStorage
-  // の順に消すので、ログイン状態の解除まで書いてよい。resetAll.ts を変えたらここも直す。
+  // 取れない主張を書くと虚偽記載になる）。現在の resetAll.ts は 予約通知 → Cookie → 保存済みPDF
+  // → AsyncStorage の順に消すので、ログイン状態の解除まで書いてよい。WebView の HTTP cache と DOM storage は
+  // 消していないので、それらを消すとは書かない。resetAll.ts を変えたらここも直す。
   function onResetAll() {
     Alert.alert(
       'すべてのデータをリセット',

@@ -87,7 +87,7 @@ export function sanitizeDownloadFilename(name: string, fallback = 'download'): s
 export type SharePayloadKind = 'ok' | 'login' | 'notPdf'
 
 // PDFは必ず "%PDF-" で始まる（ISO 32000-1）。base64にすると先頭が 'JVBERi0'。
-const PDF_BASE64_PREFIX = 'JVBERi0'
+export const PDF_BASE64_PREFIX = 'JVBERi0'
 // '<!DOCTYPE html' / '<!doctype html' / '<html' の base64 先頭。
 // base64は3バイト境界で切れるので、先頭4文字（＝3バイト）だけで判定する。
 const HTML_BASE64_PREFIXES = ['PCFE', 'PCFk', 'PGh0', 'PEhU']
