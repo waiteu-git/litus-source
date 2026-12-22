@@ -454,7 +454,7 @@ export default function SettingsScreen() {
               <Text style={[styles.danger, { color: ui.colors.danger }]}>消去</Text>
             </Pressable>
             {/* デモ導線。ログイン画面にも置いているが、**セッションが生きているとログイン画面に
-                到達しない**（Cookie は resetAll でも消えない）ため、ここが実質唯一の入口になる。
+                到達しない**ため、ログイン中はここが実質唯一の入口になる（resetAll は Cookie も消す）。
                 審査員が既にログイン済みの状態から入る経路としても効く。 */}
             {demo ? null : (
               <Pressable
