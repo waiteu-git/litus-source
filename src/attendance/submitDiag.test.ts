@@ -71,6 +71,11 @@ describe('shouldAutoRetrySubmit', () => {
     expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'abort', ajaxStatus: 0 } })).toBe(false)
     expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'timeout' } })).toBe(false)
   })
+  // parsererror は応答本文を解釈できなかった＝HTTP の応答は届いている（サーバは処理済みかもしれない）。
+  it('parsererror は status に関わらず再送しない（応答が届いている）', () => {
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'parsererror', ajaxStatus: 0 } })).toBe(false)
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'parsererror' } })).toBe(false)
+  })
   it('上限を超えたら再送しない（何度も撃たない）', () => {
     expect(shouldAutoRetrySubmit({ ...ctx, tries: SUBMIT_MAX_RETRY, result: { ...base, ajaxError: 'error' } })).toBe(false)
   })
