@@ -27,33 +27,37 @@ describe('appendSubmitDiag', () => {
 })
 
 /**
- * 自動再送は「CLASSに到達していない」と確定した時だけ＝二重登録にならないことが根拠。
- * 到達したかもしれないケースで再送すると、二重登録や誤送信のリスクを抱える。
+ * 自動再送はネットワーク層の失敗（ajaxError かつ HTTP の応答なし＝status 0 か未観測、
+ * timeout/abort/parsererror を除く）の時だけ。status=0 は「届いていない」証明ではないが
+ * （送信後のリセットでも 0 になる）、自動再送に最も安全なケースなので1回だけ許す。
+ * 応答を受け取ったケースで再送すると、二重登録や誤送信のリスクを抱える。
  */
 describe('shouldAutoRetrySubmit', () => {
   const ctx = { tries: 0, attended: false, hasCode: true }
 
-  it('ajaxError（届いていないと確定）なら再送する', () => {
-    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'error' } })).toBe(true)
+  // status が未観測（undefined）でも再送側に倒す。private の actuator は status を必ず記録する
+  // （既定 0）ので、undefined になるのは公開スタブの時だけ。ここで閉じると自動回復が黙って消える。
+  it('ajaxError で HTTP の応答なし（status=0 か未観測）なら再送する', () => {
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'error', ajaxStatus: 0 } })).toBe(true)
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'error', ajaxStatus: undefined } })).toBe(true)
   })
-  it('ajaxErrorが無ければ再送しない（到達したかもしれない＝二重登録を避ける）', () => {
+  it('ajaxErrorが無ければ再送しない（届いたかもしれない＝二重登録を避ける）', () => {
     expect(shouldAutoRetrySubmit({ ...ctx, result: base })).toBe(false)
     expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxFired: true, ajaxDone: false } })).toBe(false)
   })
   it('コード誤りは再送しない（送っても無意味）', () => {
-    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, wrong: true, ajaxError: 'error' } })).toBe(false)
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, wrong: true, ajaxError: 'error', ajaxStatus: 0 } })).toBe(false)
   })
-  // ok は応答文言の一致でしかなく誤爆する（2026-07-22）。一方 ajaxError は「届いていない」
-  // 確定証拠で、届いていない以上は二重登録にならない。ここで止めると誤一致のせいで
-  // 唯一の安全な自動回復を失う（＝出席が落ちる）。
-  it('ok=true でも ajaxError なら再送する（届いていない確定が優先）', () => {
-    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ok: true, ajaxError: 'error' } })).toBe(true)
+  // ok は応答文言の一致でしかなく誤爆する（2026-07-22）。一方 ajaxError かつ status=0 は
+  // 自動再送に最も安全なケース。ここで止めると誤一致のせいで唯一の自動回復を失う（＝出席が落ちる）。
+  it('ok=true でもネットワーク層の失敗（ajaxError・status=0）なら再送する', () => {
+    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ok: true, ajaxError: 'error', ajaxStatus: 0 } })).toBe(true)
   })
   it('出席済みなら再送しない', () => {
-    expect(shouldAutoRetrySubmit({ ...ctx, attended: true, result: { ...base, ajaxError: 'error' } })).toBe(false)
+    expect(shouldAutoRetrySubmit({ ...ctx, attended: true, result: { ...base, ajaxError: 'error', ajaxStatus: 0 } })).toBe(false)
   })
   it('コードを保持していなければ再送しない', () => {
-    expect(shouldAutoRetrySubmit({ ...ctx, hasCode: false, result: { ...base, ajaxError: 'error' } })).toBe(false)
+    expect(shouldAutoRetrySubmit({ ...ctx, hasCode: false, result: { ...base, ajaxError: 'error', ajaxStatus: 0 } })).toBe(false)
   })
   // PrimeFaces の onerror は HTTP 4xx/5xx やタイムアウトでも発火し、その時サーバは POST を
   // 処理済みかもしれない（監査 L-1）。再送してよいのは HTTP の応答を一切受け取っていない
@@ -62,9 +66,6 @@ describe('shouldAutoRetrySubmit', () => {
     for (const ajaxStatus of [200, 400, 403, 500, 502, 503]) {
       expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'error', ajaxStatus } })).toBe(false)
     }
-  })
-  it('status=0（ネットワーク層の失敗）なら再送する', () => {
-    expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'error', ajaxStatus: 0 } })).toBe(true)
   })
   it('タイムアウト・中断は status=0 でも再送しない（送信後に切れた＝届いたかもしれない）', () => {
     expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'timeout', ajaxStatus: 0 } })).toBe(false)
@@ -77,7 +78,7 @@ describe('shouldAutoRetrySubmit', () => {
     expect(shouldAutoRetrySubmit({ ...ctx, result: { ...base, ajaxError: 'parsererror' } })).toBe(false)
   })
   it('上限を超えたら再送しない（何度も撃たない）', () => {
-    expect(shouldAutoRetrySubmit({ ...ctx, tries: SUBMIT_MAX_RETRY, result: { ...base, ajaxError: 'error' } })).toBe(false)
+    expect(shouldAutoRetrySubmit({ ...ctx, tries: SUBMIT_MAX_RETRY, result: { ...base, ajaxError: 'error', ajaxStatus: 0 } })).toBe(false)
   })
 })
 
