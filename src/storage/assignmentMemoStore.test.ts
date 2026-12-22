@@ -28,6 +28,7 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
 vi.mock('../notifications/notifier', () => ({
   cancelAllScheduledNotifications: async () => undefined,
 }))
+vi.mock('../widget/updateWidget', () => ({ notifyWidgetDataChanged: () => {} }))
 vi.mock('./cookies', () => ({
   clearAllCookies: async () => undefined,
 }))

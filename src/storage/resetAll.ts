@@ -2,6 +2,7 @@ import { Storage, isDemoNamespace } from './asyncStorage'
 import { cancelAllScheduledNotifications } from '../notifications/notifier'
 import { clearAllCookies } from './cookies'
 import { clearDownloadedFiles } from './downloadedFiles'
+import { notifyWidgetDataChanged } from '../widget/updateWidget'
 
 /**
  * すべてのアプリデータを消去する（設定・時間割・課題・掲示・同意記録・予約通知・
@@ -49,4 +50,8 @@ export async function resetAllData(): Promise<void> {
   }
   // 4) AsyncStorage を全消去。
   await Storage.clearAll()
+  // 5) Android のホーム画面ウィジェットを空のデータで描き直す。描画結果は画像として端末に残るため、
+  // これが無いとリセット後も時間割と課題がホーム画面に出たままになる。保存データを読み直して描くので
+  // 必ず 4) の後に呼ぶ。完了は待たない（失敗は updateWidget 側で握る）。
+  notifyWidgetDataChanged()
 }

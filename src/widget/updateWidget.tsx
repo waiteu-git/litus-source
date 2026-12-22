@@ -16,6 +16,8 @@ import { loadWidgetModel } from './widgetData'
 import { isDemoNamespace } from '../storage/asyncStorage'
 
 let inFlight = false
+/** 描画中に次の更新が来た。描画中の分は古いデータを読んでいることがあるので、終わったらもう一度描く。 */
+let pending = false
 
 /** 配置済みウィジェットを最新データで描き直す。失敗は握りつぶす（表示更新は必須機能ではない）。 */
 export function notifyWidgetDataChanged(): void {
@@ -24,7 +26,11 @@ export function notifyWidgetDataChanged(): void {
   // 更新すると実ホーム画面のウィジェットが架空データに書き換わり、デモ終了後も
   // 次の実収集まで残る。
   if (isDemoNamespace()) return
-  if (inFlight) return
+  if (inFlight) {
+    // 捨てると、全データリセットの直前に始まった描画が消去前の時間割を残したままになる。
+    pending = true
+    return
+  }
   inFlight = true
   ;(async () => {
     try {
@@ -51,6 +57,10 @@ export function notifyWidgetDataChanged(): void {
       // ネイティブモジュール未搭載/ウィジェット未配置などは無視。
     } finally {
       inFlight = false
+      if (pending) {
+        pending = false
+        notifyWidgetDataChanged()
+      }
     }
   })()
 }
