@@ -65,3 +65,18 @@ diff --git a/android/src/main/java/com/reactnativecommunity/webview/RNCWebViewCl
      }
  
      @Override
+diff --git a/android/src/main/java/com/reactnativecommunity/webview/URLUtil.java b/android/src/main/java/com/reactnativecommunity/webview/URLUtil.java
+index 7d96537..897c7b8 100644
+--- a/android/src/main/java/com/reactnativecommunity/webview/URLUtil.java
++++ b/android/src/main/java/com/reactnativecommunity/webview/URLUtil.java
+@@ -167,6 +167,10 @@ public final class URLUtil {
+                         return URLDecoder.decode(m.group(4), m.group(3).isEmpty() ? "UTF-8" : m.group(3));
+                     } catch (UnsupportedEncodingException e) {
+                         // Skip the ext-parameter as the encoding is unsupported
++                    } catch (IllegalArgumentException e) {
++                        // litus patch (CVE-2026-130590): a malformed percent-escape ("%", "%zz")
++                        // throws here and would crash the app when a download starts.
++                        // Skip the ext-parameter and fall back to the plain filename or the url.
+                     }
+                 }
+                 return m.group(2);
